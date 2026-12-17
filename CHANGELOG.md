@@ -1,5 +1,9 @@
 # umount.pdxfs — CHANGELOG
 
+## 1.2.1 (paideia-os#2740)
+
+- `src/tool_ident.pdx`: `PDX_TOOL_NAME`/`PDX_TOOL_VERSION`, which libpdx-argv's version backend needs to link.
+
 ## 1.2.0 — 2026-10-13 (PFS-15: `--force` end-to-end + `--lazy` DEFERRED documented)
 
 **Minor bump — two new exit codes (10, 11) + two new `result_code`
