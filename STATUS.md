@@ -2,10 +2,11 @@
 
 **Wave:** R53 (volume tooling — mkfs / mount / umount + shared library)
 **Current milestone:** M5 (signed release) — **landed**; PFS AISSUE wave in flight.
-**Version:** 1.3.0 (PFS-13/14, paideia-os#2580/#2581: path-based sys_umount, kernel-owned CLEAN checkpoint; see CHANGELOG)
+**Version:** 1.4.0 (paideia-os#2751: in-use check via `UMOUNT_QUERY_HANDLES`, kernel EBUSY; see CHANGELOG)
 
 - PFS-13/14 supersede the M2-003 stub bits and M3-004 `SIG_KEY_LOCKED` below.
-- Open: open-handle refusal belongs in sys_umount; umount holds no volume cap until the loader seeds one.
+- #2751: sys_umount refuses a busy volume (EBUSY -> IN_USE); the pre-check queries it by path, no volume cap.
+- Open: the `--force` revoke sweep has no volume cap (`umnt_vol_cap_slot` = 0) until elevation grants one.
 
 See `design/tooling/volume-tooling-ux.md` §9.3 in the
 [paideia-os](https://github.com/paideia-os/paideia-os) repo for the

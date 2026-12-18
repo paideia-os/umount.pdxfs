@@ -1,4 +1,5 @@
-// handle_check_decide over counts, overrides and an unreadable count. Returns 0 or the case.
+// handle_check_decide over counts and overrides; handle_check_count over kernel answers.
+// Returns 0 or the case.
 
 module TestInUse = structure {
 
@@ -41,12 +42,33 @@ module TestInUse = structure {
         cmp rax, 0;
         jne tiu_fail;
 
-        mov rbx, 5;                      // HC_ERR_INVOKE refuses: fail closed
+        mov rbx, 5;                      // any nonzero count refuses, HC_ERR_QUERY included
         mov rdi, 0xFFFFFFFFFFFFFFFF;
         xor rsi, rsi;
         xor rdx, rdx;
         call handle_check_decide;
         cmp rax, 1;
+        jne tiu_fail;
+
+        mov rbx, 6;                      // a count passes through, up to HC_COUNT_MAX
+        mov rdi, 3;
+        call handle_check_count;
+        cmp rax, 3;
+        jne tiu_fail;
+        mov rdi, 0xFFFF;
+        call handle_check_count;
+        cmp rax, 0xFFFF;
+        jne tiu_fail;
+
+        mov rbx, 7;                      // a sys_umount error code is HC_ERR_QUERY
+        mov rdi, 0xFFFFED6B;             // SYS_UMOUNT_ERR_ENOTMOUNT
+        call handle_check_count;
+        mov r10, 0xFFFFFFFFFFFFFFFF;
+        cmp rax, r10;
+        jne tiu_fail;
+        mov rdi, 0x10000;
+        call handle_check_count;
+        cmp rax, r10;
         jne tiu_fail;
 
         xor rax, rax;

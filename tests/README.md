@@ -42,9 +42,8 @@ of this repo's own logic:
 - `HandleCheck::handle_check_decide` (pure leaf, no syscall, no cap
   invoke) — the actual `handle_count > 0 AND !force AND !lazy ->
   REFUSE` decision, directly callable with an explicit `handle_count`
-  (unlike `handle_check_refuse`, whose own `handle_check_query` call is
-  hard-stubbed to always return 0 — see `src/handle_check.pdx`'s module
-  header).
+  (unlike `handle_check_refuse`, whose `handle_check_query` issues
+  `sys_umount(…, UMOUNT_QUERY_HANDLES)` for any absolute target).
 - `Elevate::elevate_request_force_unmount` (pure leaf, no syscall, no
   cap invoke) — the fail-closed `--force` elevation stub.
 - `UnmountOp::unmount_op`'s new M3 gate (`src/unmount_op.pdx`) — when

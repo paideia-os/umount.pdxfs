@@ -1,15 +1,16 @@
-// The pure half of the happy path: an absolute target is accepted, the in-use gate reports
-// a missing volume cap instead of guessing, and OK exits 0. Returns 0 or the failing case.
+// The pure half of the happy path: an absolute target is accepted, a target that is not a path
+// proceeds with 0 handles (sys_umount reports it), and OK exits 0. Returns 0 or the failing case.
 
 module TestHappyUnmount = structure {
 
   pub let thu_target : [u8; 10] = "/mnt/user\0"
+  pub let thu_relative : [u8; 4] = "mnt\0"
   pub let mut thu_count : u64 = uninit @align(8)
 
   pub let test_happy_unmount : () -> u64 !{mem, sysreg} @{cap} =
     fn () -> unsafe {
       effects: {mem, sysreg}, capabilities: {cap},
-      justification: "rbx holds the case number across calls; vol_slot 0 returns before any cap_invoke.",
+      justification: "rbx holds the case number across calls; a relative target returns before the query syscall.",
       block: {
         push rbx;
 
@@ -22,12 +23,12 @@ module TestHappyUnmount = structure {
         mov rbx, 2;
         mov rax, 7;
         mov [rip + thu_count], rax;      // must be overwritten with 0
-        xor rdi, rdi;                    // no volume cap held
+        lea rdi, [rip + thu_relative];
         xor rsi, rsi;
         xor rdx, rdx;
         lea rcx, [rip + thu_count];
         call handle_check_refuse;
-        cmp rax, 2;                      // HandleCheck::HC_NO_VOL_CAP
+        cmp rax, 0;                      // HandleCheck::HC_PROCEED
         jne thu_fail;
         mov rax, [rip + thu_count];
         cmp rax, 0;

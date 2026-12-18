@@ -70,8 +70,8 @@ Three more modules landed at M2 (§11 below has the full write-up):
   to a `mount_id`, real for the numeric case, a documented dead end for
   the path case.
 - **`src/handle_check.pdx`** (`HandleCheck`) — `handle_check_query` +
-  `handle_check_refuse` (M2-002, #5): the `IN_USE` refusal gate, real
-  logic over a hard-stubbed (always-zero) handle count.
+  `handle_check_refuse` (M2-002, #5; paideia-os#2751): the `IN_USE`
+  pre-check over `sys_umount(…, UMOUNT_QUERY_HANDLES)`; the kernel's EBUSY is the gate.
 - **`src/unmount_op.pdx`** (`UnmountOp`) — `unmount_op` (M2-003, #6):
   the real `sys_umount` syscall attempt plus four stubbed substeps,
   with a `stub_mask` accumulator threaded through to the emitted

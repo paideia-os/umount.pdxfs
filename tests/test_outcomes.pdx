@@ -56,6 +56,16 @@ module TestOutcomes = structure {
         cmp rax, 6;
         jne tou_fail;
 
+        mov rbx, 8;                      // EBUSY -> IN_USE, exit 5
+        mov rdi, 0xFFFFED6F;
+        call unmount_op_classify;
+        cmp rax, 1;
+        jne tou_fail;
+        mov rdi, rax;
+        call umnt_exit_status;
+        cmp rax, 5;
+        jne tou_fail;
+
         mov rbx, 5;                      // numeric and empty targets are not paths
         lea rdi, [rip + tou_numeric];
         call target_path_len;

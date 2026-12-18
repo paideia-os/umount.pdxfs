@@ -1,41 +1,66 @@
-// src/handle_check.pdx -- umount.pdxfs in-use gate (paideia-os#2580).
+// src/handle_check.pdx -- umount.pdxfs in-use gate (paideia-os#2580, #2751).
 //
-// Open handles are counted by the mount's KIND_VOLUME cap (VOL_OP_QUERY_HANDLE_COUNT).
-// umount holds that cap only when the loader seeds one into umnt_vol_cap_slot; without
-// it the check cannot run, the record says so (UO_STUB_NO_VOL_CAP) and sys_umount decides.
+// sys_umount(path, len, UMOUNT_QUERY_HANDLES) resolves the target exactly as the unmount will and
+// returns its volume's open-handle count. The kernel refuses a busy immediate unmount itself
+// (EBUSY), so this check shapes the record and the --force/--lazy paths; it is not the gate.
 
 module HandleCheck = structure {
 
-  pub let HC_PROCEED    : u64 = 0
-  pub let HC_REFUSE     : u64 = 1
-  pub let HC_NO_VOL_CAP : u64 = 2
+  pub let HC_PROCEED : u64 = 0
+  pub let HC_REFUSE  : u64 = 1
 
-  pub let HC_ERR_INVOKE : u64 = 0xFFFFFFFFFFFFFFFF
-  pub let HC_OP_QUERY_HANDLE_COUNT : u64 = 10
+  pub let HC_ERR_QUERY : u64 = 0xFFFFFFFFFFFFFFFF
+  pub let HC_UMOUNT_QUERY_HANDLES : u64 = 2        // SysUmount::UMOUNT_QUERY_HANDLES
+  pub let HC_COUNT_MAX : u64 = 0xFFFF              // above this, rax is a kernel error code
 
+  // Volume cap for the --force revoke sweep. Nothing grants one yet, so the sweep fails closed.
   pub let mut umnt_vol_cap_slot : u64 = 0
 
-  // handle_check_query(vol_slot) -> handle count, or HC_ERR_INVOKE when the cap refuses.
-  pub let handle_check_query : (u64) -> u64 !{mem, sysreg} @{cap} =
-    fn (vol_slot: u64) -> unsafe {
-      effects: {mem, sysreg}, capabilities: {cap},
-      justification: "cap_invoke failures are sentinels with bit 63 set; no handle count reaches that.",
+  // handle_check_count(query rax) -> handle count, or HC_ERR_QUERY for a kernel error code.
+  pub let handle_check_count : (u64) -> u64 !{} @{} =
+    fn (query_rax: u64) -> unsafe {
+      effects: {}, capabilities: {},
+      justification: "sys_umount's errors sit in the 0xFFFFEDxx band; no handle table holds more than HC_COUNT_MAX rows.",
       block: {
-        mov rsi, 10;                       // HC_OP_QUERY_HANDLE_COUNT
-        mov rax, 4;                        // SC+ cap_invoke
-        syscall;
-        mov rcx, rax;
-        shr rcx, 63;
-        cmp rcx, 0;
-        je umnt_hc_q_out;
-        mov rax, 0xFFFFFFFFFFFFFFFF;       // HC_ERR_INVOKE
-      umnt_hc_q_out:
+        cmp rdi, 0xFFFF;                   // HC_COUNT_MAX
+        ja umnt_hc_cnt_err;
+        mov rax, rdi;
+        ret;
+      umnt_hc_cnt_err:
+        mov rax, 0xFFFFFFFFFFFFFFFF;       // HC_ERR_QUERY
         ret
       }
     }
 
-  // handle_check_decide(count, force, lazy) -> HC_PROCEED | HC_REFUSE. An unreadable count
-  // (HC_ERR_INVOKE) refuses like a busy mount unless --force/--lazy overrides it.
+  // handle_check_query(target_ptr) -> open handles on the target's volume, or HC_ERR_QUERY.
+  pub let handle_check_query : (u64) -> u64 !{mem, sysreg} @{cap} =
+    fn (target_ptr: u64) -> unsafe {
+      effects: {mem, sysreg}, capabilities: {cap},
+      justification: "rbx keeps the target across target_path_len; a target that is not a path never reaches the syscall.",
+      block: {
+        push rbx;
+        mov rbx, rdi;
+        call target_path_len;              // src/target_resolve.pdx
+        cmp rax, 0;
+        je umnt_hc_q_bad;
+        mov rdi, rbx;
+        mov rsi, rax;
+        mov rdx, 2;                        // HC_UMOUNT_QUERY_HANDLES
+        mov rax, 76;                       // SC+ sys_umount
+        syscall;
+        mov rdi, rax;
+        call handle_check_count;
+        jmp umnt_hc_q_out;
+      umnt_hc_q_bad:
+        mov rax, 0xFFFFFFFFFFFFFFFF;       // HC_ERR_QUERY
+      umnt_hc_q_out:
+        pop rbx;
+        ret
+      }
+    }
+
+  // handle_check_decide(count, force, lazy) -> HC_PROCEED | HC_REFUSE. Any nonzero count
+  // refuses unless --force/--lazy overrides it.
   pub let handle_check_decide : (u64, u64, u64) -> u64 !{} @{} =
     fn (handle_count: u64) (force_bit: u64) (lazy_bit: u64) -> unsafe {
       effects: {}, capabilities: {},
@@ -55,10 +80,10 @@ module HandleCheck = structure {
       }
     }
 
-  // handle_check_refuse(vol_slot, force, lazy, out_count_ptr) -> HC_*. vol_slot 0 means no
-  // volume cap is held: HC_NO_VOL_CAP with *out_count_ptr = 0.
+  // handle_check_refuse(target_ptr, force, lazy, out_count_ptr) -> HC_*. A failed query is the
+  // answer sys_umount will give for the same path, so it counts as 0 and sys_umount reports it.
   pub let handle_check_refuse : (u64, u64, u64, u64) -> u64 !{mem, sysreg} @{cap} =
-    fn (vol_slot: u64) (force_bit: u64) (lazy_bit: u64) (out_handle_count_ptr: u64) -> unsafe {
+    fn (target_ptr: u64) (force_bit: u64) (lazy_bit: u64) (out_handle_count_ptr: u64) -> unsafe {
       effects: {mem, sysreg}, capabilities: {cap},
       justification: "rbx/r12/r13 carry force, lazy and the out pointer across the query.",
       block: {
@@ -68,22 +93,18 @@ module HandleCheck = structure {
         mov rbx, rsi;
         mov r12, rdx;
         mov r13, rcx;
-        xor rax, rax;
-        mov [r13 + 0], rax;
-        cmp rdi, 0;
-        je umnt_hc_ref_no_cap;
 
-        call handle_check_query;           // rdi = vol_slot
+        call handle_check_query;           // rdi = target_ptr
+        mov r10, 0xFFFFFFFFFFFFFFFF;       // HC_ERR_QUERY
+        cmp rax, r10;
+        jne umnt_hc_ref_counted;
+        xor rax, rax;
+      umnt_hc_ref_counted:
         mov [r13 + 0], rax;
         mov rdi, rax;
         mov rsi, rbx;
         mov rdx, r12;
         call handle_check_decide;
-        jmp umnt_hc_ref_out;
-
-      umnt_hc_ref_no_cap:
-        mov rax, 2;                        // HC_NO_VOL_CAP
-      umnt_hc_ref_out:
         pop r13;
         pop r12;
         pop rbx;

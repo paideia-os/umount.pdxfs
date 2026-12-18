@@ -1,5 +1,11 @@
 # umount.pdxfs — CHANGELOG
 
+## 1.4.0 (paideia-os#2751)
+
+- `handle_check_query(target_ptr)` asks `sys_umount(path, len, UMOUNT_QUERY_HANDLES)` for the volume's open-handle count; a kernel error counts as 0 and `sys_umount` reports it.
+- Kernel `SYS_UMOUNT_ERR_EBUSY` -> `IN_USE` (exit 5).
+- Retired: `HC_NO_VOL_CAP` and stub bit 0x800 (`UO_STUB_NO_VOL_CAP`).
+
 ## 1.3.0 (paideia-os#2580, #2581)
 
 - Path-based `sys_umount(path, len, flags)`; the kernel owns the CLEAN checkpoint (flush, checkpoint, clean bit, mount_gen, DEK scrub). No user-side re-sign: the superblock signature leaves session state out.

@@ -11,6 +11,7 @@ module UnmountOp = structure {
 
   // Result codes are UnmountRecord::UR_RC_* values.
   pub let UO_RC_OK              : u64 = 0
+  pub let UO_RC_IN_USE          : u64 = 1
   pub let UO_RC_KERNEL_ERROR    : u64 = 2
   pub let UO_RC_NOT_MOUNTED     : u64 = 3
   pub let UO_RC_DEFERRED        : u64 = 4
@@ -27,7 +28,6 @@ module UnmountOp = structure {
   pub let UO_STUB_HANDLE_REVOKE     : u64 = 0x80  // revoke sweep ran; kernel op is a stub
   pub let UO_STUB_NO_ELEVATE        : u64 = 0x200
   pub let UO_STUB_REVOKE_FAIL       : u64 = 0x400
-  pub let UO_STUB_NO_VOL_CAP        : u64 = 0x800 // in-use check skipped: no volume cap held
 
   pub let UO_ENOSYS : u64 = 0xFFFFFFFFFFFFFFDA
   pub let UO_PMT_SLOT : u64 = 4                    // init-caps-seed-convention.md slot 4
@@ -41,7 +41,7 @@ module UnmountOp = structure {
   pub let unmount_op_classify : (u64) -> u64 !{} @{} =
     fn (rc: u64) -> unsafe {
       effects: {}, capabilities: {},
-      justification: "ENOENT and ENOTMOUNT both mean nothing is mounted there; EPENDING means a lazy detach is already armed.",
+      justification: "ENOENT and ENOTMOUNT both mean nothing is mounted there; EPENDING means a lazy detach is already armed; EBUSY is the kernel's own in-use refusal.",
       block: {
         mov r10, 0xFFFFED6A;               // SYS_UMOUNT_ERR_ENOENT
         cmp rdi, r10;
@@ -55,6 +55,9 @@ module UnmountOp = structure {
         mov r10, 0xFFFFED6D;               // SYS_UMOUNT_ERR_EPENDING
         cmp rdi, r10;
         je umnt_op_cl_deferred;
+        mov r10, 0xFFFFED6F;               // SYS_UMOUNT_ERR_EBUSY
+        cmp rdi, r10;
+        je umnt_op_cl_in_use;
         mov rax, 2;                        // UO_RC_KERNEL_ERROR
         ret;
       umnt_op_cl_not_mounted:
@@ -65,6 +68,9 @@ module UnmountOp = structure {
         ret;
       umnt_op_cl_deferred:
         mov rax, 4;                        // UO_RC_DEFERRED
+        ret;
+      umnt_op_cl_in_use:
+        mov rax, 1;                        // UO_RC_IN_USE
         ret
       }
     }

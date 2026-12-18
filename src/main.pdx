@@ -110,7 +110,7 @@ module Main = structure {
         jmp umnt_main_report;
 
       umnt_main_handle_check:
-        mov rdi, [rip + umnt_vol_cap_slot];  // src/handle_check.pdx
+        mov rdi, r15;                        // target_ptr
         mov rsi, rbx;
         and rsi, 0x2;                        // Argv::PA_FLAG_FORCE
         mov rdx, rbx;
@@ -118,15 +118,9 @@ module Main = structure {
         lea rcx, [rip + umnt_main_handle_count];
         call handle_check_refuse;
         cmp rax, 1;                          // HandleCheck::HC_REFUSE
-        jne umnt_main_not_busy;
+        jne umnt_main_unmount;
         mov r13, 1;                          // UR_RC_IN_USE
         jmp umnt_main_report;
-
-      umnt_main_not_busy:
-        cmp rax, 2;                          // HandleCheck::HC_NO_VOL_CAP
-        jne umnt_main_unmount;
-        mov rax, 0x800;                      // UnmountOp::UO_STUB_NO_VOL_CAP
-        mov [rip + umnt_main_stub_mask], rax;
 
       umnt_main_unmount:
         mov rdi, r15;

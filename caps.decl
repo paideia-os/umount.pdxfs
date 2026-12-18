@@ -15,7 +15,7 @@
 
 !KIND_USER                0x001   # invoker attribution (audit; unmount_record.pdx)
 !KIND_PDXFS_MOUNT_TABLE   0x006   # REMOVE_ROW after sys_umount (unmount_op.pdx; refusal is recorded, not fatal)
- KIND_VOLUME              0x00F   # QUERY_HANDLE_COUNT + REVOKE_HANDLE (handle_check.pdx, unmount_op.pdx)
+ KIND_VOLUME              0x00F   # REVOKE_HANDLE (unmount_op.pdx); the handle count comes from sys_umount
  KIND_IPC_ENDPOINT        0x001   # semantic-pipe stdout (pipe_wire.pdx; svc.schema-registry not yet live, deferred)
 
 # Notes:
