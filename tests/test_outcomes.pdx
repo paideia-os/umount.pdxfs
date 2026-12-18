@@ -1,0 +1,113 @@
+// sys_umount errors map to result codes and exit statuses; target shape is checked before
+// the syscall. Returns 0 or the case.
+
+module TestOutcomes = structure {
+
+  pub let tou_numeric : [u8; 2] = "7\0"
+  pub let tou_empty   : [u8; 1] = "\0"
+  pub let tou_system  : [u8; 10] = "/system/a\0"
+  pub let tou_sys     : [u8; 5] = "/sys\0"
+  pub let mut tou_long : [u8; 264] = uninit @align(8)
+
+  pub let test_outcomes : () -> u64 !{mem} @{} =
+    fn () -> unsafe {
+      effects: {mem}, capabilities: {},
+      justification: "rbx holds the case number; sentinels are staged in rdi as the classifier receives them.",
+      block: {
+        push rbx;
+
+        mov rbx, 1;                      // ENOTMOUNT -> MOUNT_NOT_FOUND, exit 3
+        mov rdi, 0xFFFFED6B;
+        call unmount_op_classify;
+        cmp rax, 3;
+        jne tou_fail;
+        mov rdi, rax;
+        call umnt_exit_status;
+        cmp rax, 3;
+        jne tou_fail;
+
+        mov rbx, 2;                      // ENOENT -> MOUNT_NOT_FOUND
+        mov rdi, 0xFFFFED6A;
+        call unmount_op_classify;
+        cmp rax, 3;
+        jne tou_fail;
+
+        mov rbx, 3;                      // EROOT -> SYSTEM_UNMOUNT_REFUSED, exit 9
+        mov rdi, 0xFFFFED6C;
+        call unmount_op_classify;
+        cmp rax, 7;
+        jne tou_fail;
+        mov rdi, rax;
+        call umnt_exit_status;
+        cmp rax, 9;
+        jne tou_fail;
+
+        mov rbx, 4;                      // EBADPATH and a forwarded sb_write error -> KERNEL_ERROR, exit 6
+        mov rdi, 0xFFFFED69;
+        call unmount_op_classify;
+        cmp rax, 2;
+        jne tou_fail;
+        mov rdi, 0xFFFFED09;
+        call unmount_op_classify;
+        cmp rax, 2;
+        jne tou_fail;
+        mov rdi, rax;
+        call umnt_exit_status;
+        cmp rax, 6;
+        jne tou_fail;
+
+        mov rbx, 5;                      // numeric and empty targets are not paths
+        lea rdi, [rip + tou_numeric];
+        call target_path_len;
+        cmp rax, 0;
+        jne tou_fail;
+        lea rdi, [rip + tou_empty];
+        call target_path_len;
+        cmp rax, 0;
+        jne tou_fail;
+
+        mov rbx, 6;                      // 255 bytes pass, 256 do not
+        lea r10, [rip + tou_long];
+        xor rcx, rcx;
+        mov rax, 0x2F;                   // '/'
+      tou_fill:
+        cmp rcx, 256;
+        jae tou_filled;
+        mov_b [r10 + rcx * 1], rax;
+        add rcx, 1;
+        jmp tou_fill;
+      tou_filled:
+        xor rax, rax;
+        mov_b [r10 + 256], rax;
+        lea rdi, [rip + tou_long];
+        call target_path_len;
+        cmp rax, 0;
+        jne tou_fail;
+        lea r10, [rip + tou_long];
+        xor rax, rax;
+        mov_b [r10 + 255], rax;
+        lea rdi, [rip + tou_long];
+        call target_path_len;
+        cmp rax, 255;
+        jne tou_fail;
+
+        mov rbx, 7;                      // /system/ prefix, not /sys
+        lea rdi, [rip + tou_system];
+        call target_is_system;
+        cmp rax, 1;
+        jne tou_fail;
+        lea rdi, [rip + tou_sys];
+        call target_is_system;
+        cmp rax, 0;
+        jne tou_fail;
+
+        xor rax, rax;
+        pop rbx;
+        ret;
+      tou_fail:
+        mov rax, rbx;
+        pop rbx;
+        ret
+      }
+    }
+}

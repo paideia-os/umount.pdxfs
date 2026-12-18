@@ -1,5 +1,16 @@
 # umount.pdxfs — CHANGELOG
 
+## 1.3.0 (paideia-os#2580, #2581)
+
+- Path-based `sys_umount(path, len, flags)`; the kernel owns the CLEAN checkpoint (flush, checkpoint, clean bit, mount_gen, DEK scrub). No user-side re-sign: the superblock signature leaves session state out.
+- Targets are absolute paths (`target_path_len`); a bare mount_id is MOUNT_NOT_FOUND. The record's `mount_id` is 0.
+- `handle_check_refuse(vol_slot, …)`: a real `VOL_OP_QUERY_HANDLE_COUNT` when a volume cap is held, `HC_NO_VOL_CAP` and stub bit 0x800 otherwise; an unreadable count refuses.
+- `PMT_OP_REMOVE_ROW` on slot 4 after an immediate unmount; stub bit 0x10 now means the call was refused.
+- `--lazy` passes `UMOUNT_LAZY` to the kernel and reports DEFERRED.
+- Retired: `SIG_KEY_LOCKED` (result 6, exit 8) and stub bits 0x2, 0x4, 0x8, 0x100.
+- New results: kernel ENOENT/ENOTMOUNT -> MOUNT_NOT_FOUND, EROOT -> SYSTEM_UNMOUNT_REFUSED, EPENDING -> DEFERRED. `UnmountRecord::umnt_exit_status` is the one exit table.
+- Tests are L1 (`tools/host-test.sh --gated umount.pdxfs`): syscall-free, including `test_in_use_strict` and `test_outcomes`.
+
 ## 1.2.1 (paideia-os#2740)
 
 - `src/tool_ident.pdx`: `PDX_TOOL_NAME`/`PDX_TOOL_VERSION`, which libpdx-argv's version backend needs to link.

@@ -136,7 +136,7 @@ module PipeWire = structure {
   //                      stub_mask) -> ()
   //
   // Thin wrapper around UnmountRecord::unmount_record_emit_result
-  // (M2-003, extended M3 with DEFERRED/ELEVATION_STUB/SIG_KEY_LOCKED --
+  // (M2-003, extended M3 with DEFERRED/ELEVATION_STUB --
   // see that file's own header): prints sp_lit_header first, then
   // delegates all five arguments unchanged. This is main.pdx's ONLY
   // call site for BOTH the RESULT and DEFERRED emissions (#9's own

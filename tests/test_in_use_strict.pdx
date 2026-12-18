@@ -1,0 +1,32 @@
+// Two open handles without --force/--lazy end as IN_USE, exit 5. Returns 0 or the case.
+
+module TestInUseStrict = structure {
+
+  pub let test_in_use_strict : () -> u64 !{} @{} =
+    fn () -> unsafe {
+      effects: {}, capabilities: {},
+      justification: "Composes the decision and the exit table the way main does.",
+      block: {
+        push rbx;
+        mov rbx, 1;
+        mov rdi, 2;
+        xor rsi, rsi;
+        xor rdx, rdx;
+        call handle_check_decide;
+        cmp rax, 1;                      // HC_REFUSE
+        jne tius_fail;
+        mov rbx, 2;
+        mov rdi, 1;                      // UR_RC_IN_USE
+        call umnt_exit_status;
+        cmp rax, 5;
+        jne tius_fail;
+        xor rax, rax;
+        pop rbx;
+        ret;
+      tius_fail:
+        mov rax, rbx;
+        pop rbx;
+        ret
+      }
+    }
+}

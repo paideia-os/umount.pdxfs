@@ -1,111 +1,41 @@
-// tests/test_force_revoke.pdx — umount.pdxfs.M4-004 (issue #14)
-// TestForceRevoke: `--force` correctness matrix.
-//
-// This issue's own task text asks to assert "ELEVATION_STUB (per
-// fail-closed) OR OK-with-revoked_handles-list". PFS-15 (paideia-os#2582)
-// LANDED a new, more-honest fail-closed arm: `elevate_request_force_
-// unmount` now consults the .bss `umnt_elev_broker_slot` sentinel (the
-// mint_wire pattern -- see src/elevate.pdx's module header for the full
-// write-up) and returns `ELEV_NO_SLOT` (2) when it is zero, which maps
-// to `UO_RC_NO_ELEVATE` (8) through unmount_op and to the new exit code
-// 10 (`UMOUNT_ERR_NO_ELEVATE`) in main.pdx. The ORIGINAL `ELEV_DENY` /
-// `UO_RC_ELEVATION_STUB` arm is still wired (it is the broker-side
-// REFUSAL case, distinct from the no-broker-cap case) but is no longer
-// reachable with the slot zero-defaulted -- this test updates to assert
-// the PFS-15 reachable arm. The `ELEV_GRANT` arm (the OK-with-revoked_
-// handles branch) remains structurally unreachable at this landing per
-// the same brief, pending PFS-02's kernel-side seed enablement.
-//
-// Four subtests:
-//   1. `HandleCheck::handle_check_decide(1, 1, 0)` -> `HC_PROCEED` (0)
-//      -- confirms `--force` bypasses the up-front refusal gate.
-//   2. `Elevate::elevate_request_force_unmount(mount_id)` -> `ELEV_NO_
-//      SLOT` (2) -- the PFS-15 fail-closed arm, called directly.
-//   3. `UnmountOp::unmount_op(mount_id=9, umount_flags=0x2, handle_
-//      count=1, out_stub_mask_ptr)` -> `UO_RC_NO_ELEVATE` (8).
-//   4. The written stub_mask has `UO_STUB_NO_ELEVATE` (0x200) set.
-//
-// Return-code convention (matches tests/README.md): 0 = all four
-// subtests passed; 1..4 = the 1-based ordinal of the first failure.
-//
-// paideia-as encoder notes: no `add reg,[mem]`. No `test` mnemonic. No
-// callee-save register needs to survive across the three `call`s (each
-// subtest's result is checked and dispatched immediately), so `run()`
-// needs no push/pop. Label prefix `tfr_` (TestForceRevoke).
-//
-// Upstream: design/tooling/volume-tooling-ux.md §5.2, §8.2 (paideia-os);
-// src/handle_check.pdx + src/elevate.pdx + src/unmount_op.pdx (this
-// repo, M3-001 #7 / M3-002 #8 -- the functions under test).
+// --force with open handles and no elevate broker cap stops at NO_ELEVATE before any
+// syscall: result 8, stub bit 0x200. Returns 0 or the case.
 
 module TestForceRevoke = structure {
 
+  pub let tfr_target : [u8; 7] = "/mnt/z\0"
   pub let mut tfr_stub_mask : u64 = uninit @align(8)
 
-  // ==========================================================================
-  // run() -> u64
-  // ==========================================================================
-  pub let run : () -> u64 !{mem} @{} =
+  pub let test_force_revoke : () -> u64 !{mem, sysreg} @{fs, cap} =
     fn () -> unsafe {
-      effects: {mem}, capabilities: {},
-      justification: "umount.pdxfs.M4-004 (#14) + PFS-15 (paideia-os#2582): TestForceRevoke::run entry point. Subtest 1 (unchanged from M4-004): rdi=1 (handle_count), rsi=1 (force_bit), rdx=0 (lazy_bit); call handle_check_decide -> cmp rax,0 (HC_PROCEED); jne tfr_case1_fail. Subtest 2 (PFS-15: expected rax changed from 0=ELEV_DENY to 2=ELEV_NO_SLOT): rdi=9 (mount_id, arbitrary nonzero); call elevate_request_force_unmount -> cmp rax,2 (Elevate::ELEV_NO_SLOT); jne tfr_case2_fail. Subtest 3 (PFS-15: expected rax changed from 5=UO_RC_ELEVATION_STUB to 8=UO_RC_NO_ELEVATE): lea rcx,[rip+tfr_stub_mask]; rdi=9 (mount_id, same value as subtest 2 for trace readability), rsi=2 (umount_flags=PA_FLAG_FORCE), rdx=1 (handle_count); call unmount_op -> cmp rax,8 (UO_RC_NO_ELEVATE); jne tfr_case3_fail. Subtest 4 (PFS-15: expected stub bit changed from 0x40=UO_STUB_ELEVATION_DENIED to 0x200=UO_STUB_NO_ELEVATE): lea r11,[rip+tfr_stub_mask]; mov rax,[r11]; and rax,0x200; cmp rax,0; je tfr_case4_fail. Falls through to xor rax,rax; ret (0, all four passed). No `add reg,[mem]`. No `test`. Label prefix tfr_.",
+      effects: {mem, sysreg}, capabilities: {fs, cap},
+      justification: "The broker slot is 0 in a fresh image, so unmount_op returns from the elevate gate.",
       block: {
-        // ---- Subtest 1: the up-front bypass gate. ---------------------------
-        mov rdi, 1;                          // handle_count
-        mov rsi, 1;                          // force_bit
-        mov rdx, 0;                          // lazy_bit
-        call handle_check_decide;
-        cmp rax, 0;                          // HandleCheck::HC_PROCEED
-        jne tfr_case1_fail;
-
-        // ---- Subtest 2 (PFS-15): the elevation check itself, called directly. ----
-        //      Expected rax changed from ELEV_DENY (0) to ELEV_NO_SLOT (2):
-        //      the broker-endpoint cap sentinel defaults to zero, so the
-        //      no-slot arm is the only reachable value at this landing.
-        mov rdi, 9;                          // mount_id (arbitrary nonzero)
-        call elevate_request_force_unmount;
-        cmp rax, 2;                          // Elevate::ELEV_NO_SLOT (PFS-15)
-        jne tfr_case2_fail;
-
-        // ---- Subtest 3+4 (PFS-15): unmount_op's new NO_ELEVATE gate + stub bit. --
-        //      Expected result-code changed from UO_RC_ELEVATION_STUB (5)
-        //      to UO_RC_NO_ELEVATE (8); expected stub bit from
-        //      UO_STUB_ELEVATION_DENIED (0x40) to UO_STUB_NO_ELEVATE
-        //      (0x200). The elevate call's new return value (ELEV_NO_SLOT)
-        //      routes unmount_op to umnt_op_no_elevate rather than the
-        //      ELEV_DENY fallthrough that set 0x40 before.
+        push rbx;
+        mov rbx, 1;
+        lea rdi, [rip + tfr_target];
+        mov rsi, 2;                      // PA_FLAG_FORCE
+        mov rdx, 1;                      // one open handle
         lea rcx, [rip + tfr_stub_mask];
-        mov rdi, 9;                          // mount_id
-        mov rsi, 2;                          // umount_flags = PA_FLAG_FORCE
-        mov rdx, 1;                          // handle_count
         call unmount_op;
-
-        cmp rax, 8;                          // UnmountOp::UO_RC_NO_ELEVATE (PFS-15)
-        jne tfr_case3_fail;
-
-        lea r11, [rip + tfr_stub_mask];
-        mov rax, [r11 + 0];
-        and rax, 0x200;                      // UnmountOp::UO_STUB_NO_ELEVATE (PFS-15)
-        cmp rax, 0;
-        je tfr_case4_fail;
-
-        xor rax, rax;                        // 0: all four subtests passed
+        cmp rax, 8;                      // UO_RC_NO_ELEVATE
+        jne tfr_fail;
+        mov rbx, 2;
+        mov rax, [rip + tfr_stub_mask];
+        cmp rax, 0x200;                  // UO_STUB_NO_ELEVATE only
+        jne tfr_fail;
+        mov rbx, 3;
+        mov rdi, 8;
+        call umnt_exit_status;
+        cmp rax, 10;
+        jne tfr_fail;
+        xor rax, rax;
+        pop rbx;
         ret;
-
-      tfr_case1_fail:
-        mov rax, 1;
-        ret;
-
-      tfr_case2_fail:
-        mov rax, 2;
-        ret;
-
-      tfr_case3_fail:
-        mov rax, 3;
-        ret;
-
-      tfr_case4_fail:
-        mov rax, 4;
-        ret;
+      tfr_fail:
+        mov rax, rbx;
+        pop rbx;
+        ret
       }
     }
 }
