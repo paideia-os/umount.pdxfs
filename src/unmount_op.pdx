@@ -5,7 +5,8 @@
 // (src/kernel/core/fs/pdxfs/umount_block.pdx), which holds the cache and the journal. The
 // superblock signature leaves that session state out, so nothing here re-signs
 // (design/filesystem/volume-fs-substrate.md §2.1). The tool adds the --force revoke sweep
-// and the PMT_OP_REMOVE_ROW audit edge.
+// and the PMT_OP_REMOVE_ROW audit edge, and re-checks a held elevate grant (Elevate) before each
+// privileged syscall; the grant is given up on every exit.
 
 module UnmountOp = structure {
 
@@ -77,9 +78,9 @@ module UnmountOp = structure {
 
   // unmount_op(target_ptr, umount_flags, handle_count, out_stub_mask_ptr) -> UO_RC_*.
   // umount_flags: Argv::PA_FLAG_LAZY (0x1) | PA_FLAG_FORCE (0x2).
-  pub let unmount_op : (u64, u64, u64, u64) -> u64 !{mem, sysreg} @{fs, cap} =
+  pub let unmount_op : (u64, u64, u64, u64) -> u64 !{mem, sysreg} @{fs, cap, sched} =
     fn (target_ptr: u64) (umount_flags: u64) (handle_count: u64) (out_stub_mask_ptr: u64) -> unsafe {
-      effects: {mem, sysreg}, capabilities: {fs, cap},
+      effects: {mem, sysreg}, capabilities: {fs, cap, sched},
       justification: "r12 = out pointer, r13 = stub mask, r14 = target, r15 = flags. The revoke loop keeps its index in .bss because SYSCALL clobbers caller-save registers.",
       block: {
         push r12;
@@ -102,12 +103,12 @@ module UnmountOp = structure {
         je umnt_op_pipeline;
 
         mov [rip + umnt_op_revoke_count], rdx;
-        mov rdi, r14;
-        call elevate_request_force_unmount; // src/elevate.pdx
+        call umnt_elevate;                  // src/elevate.pdx
         cmp rax, 1;                         // Elevate::ELEV_GRANT
         je umnt_op_force_granted;
-        cmp rax, 2;                         // Elevate::ELEV_NO_SLOT
+        cmp rax, 2;                         // Elevate::ELEV_NO_BROKER
         je umnt_op_no_elevate;
+      umnt_op_elev_refused:
         or r13, 0x40;                       // UO_STUB_ELEVATION_DENIED
         mov rax, 5;                         // UO_RC_ELEVATION_STUB
         jmp umnt_op_out;
@@ -125,7 +126,10 @@ module UnmountOp = structure {
         mov rax, [rip + umnt_op_revoke_count];
         cmp r8, rax;
         jae umnt_op_revoke_done;
-        mov rsi, r8;
+        call umnt_elev_require;
+        cmp rax, 0;
+        jne umnt_op_elev_refused;
+        mov rsi, [rip + umnt_op_revoke_idx];
         shl rsi, 8;
         or  rsi, 0xB;                       // VOL_OP_REVOKE_HANDLE (11)
         mov rdi, [rip + umnt_vol_cap_slot]; // src/handle_check.pdx; 0 fails as INVALID_HANDLE
@@ -145,6 +149,9 @@ module UnmountOp = structure {
         or r13, 0x80;                       // UO_STUB_HANDLE_REVOKE
 
       umnt_op_pipeline:
+        call umnt_elev_require;             // 0 when nothing is held
+        cmp rax, 0;
+        jne umnt_op_elev_refused;
         mov rdi, r14;
         call target_path_len;               // src/target_resolve.pdx
         cmp rax, 0;
@@ -194,6 +201,9 @@ module UnmountOp = structure {
 
       umnt_op_out:
         mov [r12 + 0], r13;
+        mov r13, rax;
+        call umnt_elev_release;
+        mov rax, r13;
         add rsp, 8;
         pop r15;
         pop r14;

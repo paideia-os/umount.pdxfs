@@ -1,23 +1,79 @@
-// --force with open handles and no elevate broker cap stops at NO_ELEVATE before any
-// syscall: result 8, stub bit 0x200. Returns 0 or the case.
+// --force with open handles asks the broker for R_MOUNT_ROOT before any syscall. Unreached: result 8,
+// stub bit 0x200. Denied: result 5, stub bit 0x40. Granted but lapsed before the first revoke: result 5,
+// stub bit 0x40, and the grant is given up. Each returns 0 or the failing step.
+// host-test: wrap elevate_user_request elevate_user_require
 
 module TestForceRevoke = structure {
 
   pub let tfr_target : [u8; 7] = "/mnt/z\0"
   pub let mut tfr_stub_mask : u64 = uninit @align(8)
+  pub let mut _tfr_kind     : u64 = uninit @align(8)   // the kind the last request named
+  pub let mut _tfr_requests : u64 = uninit @align(8)
+  pub let mut _tfr_requires : u64 = uninit @align(8)
+  pub let mut _tfr_rq_rc    : u64 = uninit @align(8)   // what the stand-in request answers
+  pub let mut _tfr_rr_rc    : u64 = uninit @align(8)   // and the stand-in require
 
-  pub let test_force_revoke : () -> u64 !{mem, sysreg} @{fs, cap} =
-    fn () -> unsafe {
-      effects: {mem, sysreg}, capabilities: {fs, cap},
-      justification: "The broker slot is 0 in a fresh image, so unmount_op returns from the elevate gate.",
+  pub let __wrap_elevate_user_request : (u64, u64, u64, u64, u64) -> u64 !{mem} @{} =
+    fn (kind: u64) (key: u64) (window_ns: u64) (seed: u64) (grant: u64) -> unsafe {
+      effects: {mem}, capabilities: {},
+      justification: "Stands in for the broker round trip, which on the host would issue Linux syscalls.",
       block: {
-        push rbx;
-        mov rbx, 1;
+        mov [rip + _tfr_kind], rdi;
+        mov rax, [rip + _tfr_requests];
+        add rax, 1;
+        mov [rip + _tfr_requests], rax;
+        mov rax, [rip + _tfr_rq_rc];
+        ret
+      }
+    }
+
+  pub let __wrap_elevate_user_require : (u64, u64, u64) -> u64 !{mem} @{} =
+    fn (grant: u64) (kind: u64) (key: u64) -> unsafe {
+      effects: {mem}, capabilities: {},
+      justification: "Stands in for the grant re-check, which reads the kernel clock.",
+      block: {
+        mov rax, [rip + _tfr_requires];
+        add rax, 1;
+        mov [rip + _tfr_requires], rax;
+        mov rax, [rip + _tfr_rr_rc];
+        ret
+      }
+    }
+
+  // tfr_run(rq_rc, rr_rc) -> unmount_op's result for --force over one open handle.
+  pub let tfr_run : (u64, u64) -> u64 !{mem, sysreg} @{fs, cap, sched} =
+    fn (rq_rc: u64) (rr_rc: u64) -> unsafe {
+      effects: {mem, sysreg}, capabilities: {fs, cap, sched},
+      justification: "Fresh stand-in answers and counters for each case.",
+      block: {
+        sub rsp, 8;
+        mov [rip + _tfr_rq_rc], rdi;
+        mov [rip + _tfr_rr_rc], rsi;
+        xor eax, eax;
+        mov [rip + _tfr_kind], rax;
+        mov [rip + _tfr_requests], rax;
+        mov [rip + _tfr_requires], rax;
+        mov [rip + tfr_stub_mask], rax;
         lea rdi, [rip + tfr_target];
         mov rsi, 2;                      // PA_FLAG_FORCE
         mov rdx, 1;                      // one open handle
         lea rcx, [rip + tfr_stub_mask];
         call unmount_op;
+        add rsp, 8;
+        ret
+      }
+    }
+
+  pub let test_force_revoke : () -> u64 !{mem, sysreg} @{fs, cap} =
+    fn () -> unsafe {
+      effects: {mem, sysreg}, capabilities: {fs, cap},
+      justification: "A request that reaches no broker stops the force arm as NO_ELEVATE, exit 10. rbx carries the step.",
+      block: {
+        push rbx;
+        mov rbx, 1;
+        mov rdi, ELVU_ERR_SEND;
+        xor esi, esi;
+        call tfr_run;
         cmp rax, 8;                      // UO_RC_NO_ELEVATE
         jne tfr_fail;
         mov rbx, 2;
@@ -25,6 +81,11 @@ module TestForceRevoke = structure {
         cmp rax, 0x200;                  // UO_STUB_NO_ELEVATE only
         jne tfr_fail;
         mov rbx, 3;
+        mov rax, [rip + _tfr_kind];
+        mov rcx, ELVU_KIND_MOUNT_ROOT;
+        cmp rax, rcx;
+        jne tfr_fail;
+        mov rbx, 4;
         mov rdi, 8;
         call umnt_exit_status;
         cmp rax, 10;
@@ -33,6 +94,66 @@ module TestForceRevoke = structure {
         pop rbx;
         ret;
       tfr_fail:
+        mov rax, rbx;
+        pop rbx;
+        ret
+      }
+    }
+
+  pub let test_force_revoke_denied : () -> u64 !{mem, sysreg} @{fs, cap} =
+    fn () -> unsafe {
+      effects: {mem, sysreg}, capabilities: {fs, cap},
+      justification: "The broker's refusal stops the force arm as ELEVATION_DENIED. rbx carries the step.",
+      block: {
+        push rbx;
+        mov rbx, 1;
+        mov rdi, ELVU_ERR_DENIED;
+        xor esi, esi;
+        call tfr_run;
+        cmp rax, 5;                      // UO_RC_ELEVATION_STUB
+        jne tfr_dn_fail;
+        mov rbx, 2;
+        mov rax, [rip + tfr_stub_mask];
+        cmp rax, 0x40;                   // UO_STUB_ELEVATION_DENIED only
+        jne tfr_dn_fail;
+        xor rax, rax;
+        pop rbx;
+        ret;
+      tfr_dn_fail:
+        mov rax, rbx;
+        pop rbx;
+        ret
+      }
+    }
+
+  pub let test_force_revoke_lapsed : () -> u64 !{mem, sysreg} @{fs, cap} =
+    fn () -> unsafe {
+      effects: {mem, sysreg}, capabilities: {fs, cap},
+      justification: "A grant that lapses before the first revoke stops the sweep before its syscall, and is given up. rbx carries the step.",
+      block: {
+        push rbx;
+        mov rbx, 1;
+        xor edi, edi;                    // ELVU_OK
+        mov rsi, ELVU_ERR_EXPIRED;
+        call tfr_run;
+        cmp rax, 5;                      // UO_RC_ELEVATION_STUB
+        jne tfr_lp_fail;
+        mov rbx, 2;
+        mov rax, [rip + tfr_stub_mask];
+        cmp rax, 0x40;
+        jne tfr_lp_fail;
+        mov rbx, 3;
+        mov rax, [rip + _tfr_requires];
+        cmp rax, 1;
+        jne tfr_lp_fail;
+        mov rbx, 4;
+        mov rax, [rip + umnt_elev_held];
+        cmp rax, 0;
+        jne tfr_lp_fail;
+        xor rax, rax;
+        pop rbx;
+        ret;
+      tfr_lp_fail:
         mov rax, rbx;
         pop rbx;
         ret

@@ -44,8 +44,9 @@ of this repo's own logic:
   REFUSE` decision, directly callable with an explicit `handle_count`
   (unlike `handle_check_refuse`, whose `handle_check_query` issues
   `sys_umount(…, UMOUNT_QUERY_HANDLES)` for any absolute target).
-- `Elevate::elevate_request_force_unmount` (pure leaf, no syscall, no
-  cap invoke) — the fail-closed `--force` elevation stub.
+- `Elevate::umnt_elevate` / `umnt_elev_require` over stand-ins for
+  libpdx-elevate's `elevate_user_request` / `_require`
+  (`// host-test: wrap`), which on the host would issue Linux syscalls.
 - `UnmountOp::unmount_op`'s new M3 gate (`src/unmount_op.pdx`) — when
   called with `handle_count > 0`, BOTH the `--lazy` `DEFERRED` arm and
   the `--force` `ELEVATION_STUB` arm return BEFORE the function ever

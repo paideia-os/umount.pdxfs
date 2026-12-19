@@ -44,7 +44,7 @@
 format-version:      1
 manifest-schema:     paideia-manifest-pdxsig@1
 package-name:        umount.pdxfs
-package-version:     1.1.0                     # bumped from 1.0.0 at #21 (libpdx-volume v1.1 API adoption)
+package-version:     1.5.0
 package-release:     R53-M5-adopt              # bumped from R53-M5 (adoption-only; no new capabilities)
 package-license:     MIT
 source-repo:         https://github.com/paideia-os/umount.pdxfs
@@ -100,9 +100,7 @@ CHANGELOG.md                       blake3-256 = <BLAKE3-CHANGELOG.md>
 [depends-on]
 libpdx-volume       >= 1.1.0    # bumped at umount.pdxfs v1.1.0 (#21): LV.M1-005 consts (PDXB_ONDISK_BYTES, PDXB_SIGN_MSG_LEN, MLDSA65_SIG_LEN, MTE_BYTES)
 libpdx-audit        >= 0.2.0
-libpdx-elevate      (linked at the header level only; every call site
-                     is a fail-closed stub at this release — see
-                     src/elevate.pdx and design/architecture.md §12.2)
+libpdx-elevate      >= 3.1.0    # ring-3 ElevateUser: elevate_user_request/_require/_release, ELVU_KIND_MOUNT_ROOT
 
 # ---------------------------------------------------------------
 # Substrate contracts — what MUST be present in the runtime for the
@@ -114,9 +112,9 @@ paideia-as-toolchain    >= 0.24.0-mldsa65-sign
 kernel-cap-kind         = KIND_USER (0x190)
 kernel-cap-kind         = KIND_PDXFS_MOUNT_TABLE (0x1A5)
 kernel-cap-kind         = KIND_VOLUME (0x1A0)
-kernel-cap-kind         = KIND_ELEVATE_CHANNEL (0x191)     # placeholder
-                          only -- no code path in this release actually
-                          holds or invokes a KIND_ELEVATE_CHANNEL cap
+kernel-cap-kind         = KIND_IPC_ENDPOINT (0x005)        # seeded: send on
+                          the elevate broker's endpoint, receive on this
+                          image's reply endpoint (src/elevate.pdx)
 kernel-syscall          = sys_umount (sysno 76) -- BODY landed, kernel
                           dispatch NOT wired to it (see CHANGELOG.md's
                           "Known deferred substrate"); every real

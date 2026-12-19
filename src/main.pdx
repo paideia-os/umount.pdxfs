@@ -102,8 +102,7 @@ module Main = structure {
         call target_is_system;
         cmp rax, 0;
         je umnt_main_handle_check;
-        mov rdi, r15;
-        call elevate_request_system_unmount; // src/elevate.pdx
+        call umnt_elevate;                   // src/elevate.pdx
         cmp rax, 1;                          // Elevate::ELEV_GRANT
         je umnt_main_handle_check;
         mov r13, 7;                          // UR_RC_SYSTEM_UNMOUNT_REFUSED
