@@ -1,5 +1,9 @@
 # umount.pdxfs — CHANGELOG
 
+## 1.6.0 (paideia-os per-task-cspace step 4)
+
+- CS_PRIVATE: `_init_caps` seeds cspace indices 1 (the broker, badge 31) and 2 (a fresh reply endpoint, EP_FRESH); index 0 stays empty, so `umnt_vol_cap_slot` still names nothing. Needs libpdx-elevate 4.0.0 (IPC v2 requests carry a reply handle).
+
 ## 1.5.0 (paideia-os#2797)
 
 - `--force` past open handles and a /system target ask svc.elevate-broker for `ELVU_KIND_MOUNT_ROOT` (`Elevate::umnt_elevate`, libpdx-elevate 3.1's `elevate_user_request`) on the caps seeded in `_init_caps` (slots 29/30, reply endpoint 31). `unmount_op` re-checks the grant before each revoke and before `sys_umount`, and releases it on every exit. A request that reaches no broker is `ELEV_NO_BROKER` (was `ELEV_NO_SLOT`); `elevate_request_force_unmount`/`_system_unmount` are folded into `umnt_elevate`.

@@ -2,7 +2,7 @@
 
 **Wave:** R53 (volume tooling — mkfs / mount / umount + shared library)
 **Current milestone:** M5 (signed release) — **landed**; PFS AISSUE wave in flight.
-**Version:** 1.5.0 (paideia-os#2797: `--force` and /system unmounts ask the elevate broker through libpdx-elevate's ring-3 client; see CHANGELOG)
+**Version:** 1.6.0 (CS_PRIVATE: a badged broker cap and a fresh reply endpoint at cspace indices 1 and 2; see CHANGELOG)
 
 - PFS-13/14 supersede the M2-003 stub bits and M3-004 `SIG_KEY_LOCKED` below.
 - #2751: sys_umount refuses a busy volume (EBUSY -> IN_USE); the pre-check queries it by path, no volume cap.

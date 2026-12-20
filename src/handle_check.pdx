@@ -13,7 +13,7 @@ module HandleCheck = structure {
   pub let HC_UMOUNT_QUERY_HANDLES : u64 = 2        // SysUmount::UMOUNT_QUERY_HANDLES
   pub let HC_COUNT_MAX : u64 = 0xFFFF              // above this, rax is a kernel error code
 
-  // Volume cap for the --force revoke sweep. Nothing grants one yet, so the sweep fails closed.
+  // Volume cap for the --force revoke sweep. Nothing grants one yet: index 0 is empty, so the sweep fails closed.
   pub let mut umnt_vol_cap_slot : u64 = 0
 
   // handle_check_count(query rax) -> handle count, or HC_ERR_QUERY for a kernel error code.

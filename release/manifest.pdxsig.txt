@@ -44,7 +44,7 @@
 format-version:      1
 manifest-schema:     paideia-manifest-pdxsig@1
 package-name:        umount.pdxfs
-package-version:     1.5.0
+package-version:     1.6.0
 package-release:     R53-M5-adopt              # bumped from R53-M5 (adoption-only; no new capabilities)
 package-license:     MIT
 source-repo:         https://github.com/paideia-os/umount.pdxfs
@@ -100,7 +100,7 @@ CHANGELOG.md                       blake3-256 = <BLAKE3-CHANGELOG.md>
 [depends-on]
 libpdx-volume       >= 1.1.0    # bumped at umount.pdxfs v1.1.0 (#21): LV.M1-005 consts (PDXB_ONDISK_BYTES, PDXB_SIGN_MSG_LEN, MLDSA65_SIG_LEN, MTE_BYTES)
 libpdx-audit        >= 0.2.0
-libpdx-elevate      >= 3.1.0    # ring-3 ElevateUser: elevate_user_request/_require/_release, ELVU_KIND_MOUNT_ROOT
+libpdx-elevate      >= 4.0.0    # ring-3 ElevateUser: elevate_user_request/_require/_release, ELVU_KIND_MOUNT_ROOT
 
 # ---------------------------------------------------------------
 # Substrate contracts — what MUST be present in the runtime for the

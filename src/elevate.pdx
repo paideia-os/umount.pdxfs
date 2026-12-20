@@ -2,19 +2,20 @@
 //
 // Both ask svc.elevate-broker for R_MOUNT_ROOT through libpdx-elevate's ring-3 client, on the send
 // and receive caps this image seeds. UnmountOp re-checks the grant before each privileged syscall and
-// gives it up when the unmount is done. The kernel claims the reply endpoint at boot (paideia-os
-// ElevateBroker's reply endpoints); design/tooling/volume-tooling-ux.md §5.2, §8.2 set the policy.
+// gives it up when the unmount is done. The broker knows umount by its send cap's badge and answers on
+// umount's own fresh reply endpoint; design/tooling/volume-tooling-ux.md §5.2, §8.2 set the policy.
 
 module Elevate = structure {
 
-  // Slot 29: send (direction 0) on the broker's endpoint 16; slot 30: receive (direction 1) on this
-  // image's reply endpoint 31 (paideia-os design/capabilities/loader-seeded-slot-allocation.md).
-  pub let _init_caps_count : u64 = 2
+  // CS_PRIVATE (header byte +2): slots are indices of this task's own cspace. Index 1 sends to the broker
+  // badged 31 (umount's asker id); index 2 is a fresh reply endpoint (EP_FRESH). Index 0 stays empty,
+  // so HandleCheck's umnt_vol_cap_slot of 0 names nothing.
+  pub let _init_caps_count : u64 = 0x10002
   pub let _init_caps : [u64; 4] = [
-    0x0000000A0005001D,
-    0x0000000000000010,
-    0x000000090005001E,
-    0x000000000001001F
+    0x0000000A00050001,
+    0x0000001F00000010,
+    0x0000000900050002,
+    0x000000000001FFFF
   ]
 
   // umnt_elevate's answers. ELEV_NO_BROKER: nothing kept the request from a verdict but the transport.
