@@ -1,5 +1,9 @@
 # umount.pdxfs — CHANGELOG
 
+## 1.7.0 (paideia-os per-task-cspace step 5)
+
+- Index 1 is the broker's kernel row, `KSVC_REF | KSVC_ELEVATE_SEND` with badge 31 (paideia-os ksvc.pdx). Needs libpdx-elevate 5.0.0.
+
 ## 1.6.0 (paideia-os per-task-cspace step 4)
 
 - CS_PRIVATE: `_init_caps` seeds cspace indices 1 (the broker, badge 31) and 2 (a fresh reply endpoint, EP_FRESH); index 0 stays empty, so `umnt_vol_cap_slot` still names nothing. Needs libpdx-elevate 4.0.0 (IPC v2 requests carry a reply handle).

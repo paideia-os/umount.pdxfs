@@ -2,7 +2,7 @@
 
 **Wave:** R53 (volume tooling — mkfs / mount / umount + shared library)
 **Current milestone:** M5 (signed release) — **landed**; PFS AISSUE wave in flight.
-**Version:** 1.6.0 (CS_PRIVATE: a badged broker cap and a fresh reply endpoint at cspace indices 1 and 2; see CHANGELOG)
+**Version:** 1.7.0 (the broker cap is a KSVC_REF row; see CHANGELOG)
 
 - PFS-13/14 supersede the M2-003 stub bits and M3-004 `SIG_KEY_LOCKED` below.
 - #2751: sys_umount refuses a busy volume (EBUSY -> IN_USE); the pre-check queries it by path, no volume cap.

@@ -8,12 +8,12 @@
 module Elevate = structure {
 
   // CS_PRIVATE (header byte +2): slots are indices of this task's own cspace. Index 1 sends to the broker
-  // badged 31 (umount's asker id); index 2 is a fresh reply endpoint (EP_FRESH). Index 0 stays empty,
-  // so HandleCheck's umnt_vol_cap_slot of 0 names nothing.
+  // badged 31 (umount's asker id) through KSVC_REF | KSVC_ELEVATE_SEND (paideia-os ksvc.pdx); index 2 is a
+  // fresh reply endpoint (EP_FRESH). Index 0 stays empty, so HandleCheck's umnt_vol_cap_slot of 0 names nothing.
   pub let _init_caps_count : u64 = 0x10002
   pub let _init_caps : [u64; 4] = [
     0x0000000A00050001,
-    0x0000001F00000010,
+    0x8000001F00000005,
     0x0000000900050002,
     0x000000000001FFFF
   ]

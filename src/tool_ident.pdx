@@ -2,5 +2,5 @@
 
 module ToolIdent = structure {
   pub let PDX_TOOL_NAME : [u8; 13] = "umount.pdxfs\0"
-  pub let PDX_TOOL_VERSION : [u8; 6] = "1.6.0\0"
+  pub let PDX_TOOL_VERSION : [u8; 6] = "1.7.0\0"
 }
